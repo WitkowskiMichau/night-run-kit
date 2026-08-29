@@ -18,7 +18,11 @@ for a in "$@"; do
     *) TARGET="$a" ;;
   esac
 done
-TARGET="$(cd "${TARGET:-$PWD}" && pwd)"
+TARGET="${TARGET:-$PWD}"
+# The documented one-command install may point at a repository directory that
+# has not been created yet. Create precisely that directory before resolving it.
+mkdir -p "$TARGET"
+TARGET="$(cd "$TARGET" && pwd)"
 
 echo "== night-run: instalacja do $TARGET"
 
