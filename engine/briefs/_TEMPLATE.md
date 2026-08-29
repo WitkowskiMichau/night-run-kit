@@ -1,37 +1,31 @@
-# <tytuł zadania jednym zdaniem>
-RESOURCES: <zasób> <zasób>
+# <one-sentence task title>
+RESOURCES: <resource> <resource>
 
-Linia RESOURCES jest obowiązkowa. Wypisz każdą bazę, każde API i każdy katalog, do którego
-to zadanie pisze. Nazwy umowne, ale spójne między briefami: `db:crm`, `api:scraper`,
-`knowledge/sales`, `tracker:okr`. Dwa zadania z tym samym zasobem pójdą szeregowo.
+The `RESOURCES` line is mandatory. List every database, API, and directory this task writes to. Names are conventional but must be consistent across briefs: `db:crm`, `api:scraper`, `knowledge/sales`, `tracker:okr`. Tasks sharing a resource run serially.
 
-## Po co to jest
-Jedno-dwa zdania: co się zmieni, gdy to zadanie się uda. Bez tego worker nie odróżni
-rzeczy ważnej od ozdobnej i zoptymalizuje nie to co trzeba.
+## Why this matters
+In one or two sentences, say what changes if this task succeeds. Without this, a worker cannot distinguish valuable work from decoration and will optimize the wrong thing.
 
-## Dane wejściowe
-Ścieżki do plików, komendy do odczytu, zakres liczbowy (ile pozycji, jaki okres, jaki próg).
+## Inputs
+File paths, read commands, and numerical scope (number of items, time period, threshold).
 
-## Krok po kroku
+## Step by step
 1. <komenda>
 2. <komenda>
 3. <komenda>
 
-Komendy, nie intencje. „Zresearchuj firmy" nie jest krokiem. „Dla każdej z 12 firm z pliku X
-odpal Y i zapisz Z" jest.
+Commands, not intentions. “Research companies” is not a step. “For each of the 12 companies in file X, run Y and save Z” is.
 
-## Definicja skończenia
-Sekcja obowiązkowa. Wypisz pliki, które MUSZĄ powstać, ze ścieżkami. To jest to,
-co sprawdzi `night-run.sh done` i czego nie da się obejść deklaracją „zrobione".
+## Definition of done
+Mandatory section. List the files that MUST be created, with paths. This is what `night-run.sh done` verifies and what a claim of “done” cannot bypass.
 
-- `<ścieżka/do/pliku.md>` — co ma w środku
-- `<ścieżka/do/drugiego.csv>` — ile wierszy minimum
+- `<path/to/file.md>` — required content
+- `<path/to/another.csv>` — minimum row count
 
-## Limity
-- czas: <ile minut na całość>
-- koszt zewnętrzny: <ile wywołań płatnego API, sufit twardy>
-- czego nie ruszać: <pliki, katalogi, gałęzie>
+## Limits
+- time: <total minutes>
+- external cost: <paid API-call ceiling, hard limit>
+- do not touch: <files, directories, branches>
 
-## Czego NIE robić w tym zadaniu
-Wypisz pokusy, które widzisz z góry: rozszerzenie zakresu, poprawianie sąsiednich plików,
-„przy okazji" refaktor. Worker bez tej sekcji potraktuje sąsiedztwo jako zaproszenie.
+## Do NOT do this task
+List foreseeable temptations: expanding scope, fixing adjacent files, or opportunistic refactoring. Without this section, a worker treats proximity as an invitation.

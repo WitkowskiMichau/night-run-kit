@@ -1,27 +1,27 @@
-# config.sh — jedyne miejsce, w którym zestaw trzeba dopasować do siebie.
-# Wczytywany przez night-run.sh. Wszystko da się nadpisać zmienną środowiskową.
+# config.sh — the only file that needs adapting for your environment.
+# Loaded by night-run.sh. Every setting can be overridden with an environment variable.
 
-# --- Konta modelu ------------------------------------------------------------
-# Nazwy workerów. Jedno konto działa: zostaw samo "primary". Dodawaj workerów
-# tylko wtedy, gdy zadania mają rozłączne zasoby.
+# --- Model accounts -----------------------------------------------------------
+# Worker names. One account works: leave only "primary". Add workers only when
+# their tasks have disjoint resources.
 NIGHT_ACCOUNTS="${NIGHT_ACCOUNTS:-primary secondary}"
 
-# Konto, którego poranna sesja jest chroniona. Cutoff jest konserwatywny i
-# celowo niezależny od sposobu, w jaki provider liczy limity.
+# The account whose morning session is protected. The cutoff is deliberately
+# conservative and independent of how a provider accounts for its limits.
 NIGHT_PRIMARY="${NIGHT_PRIMARY:-primary}"
 NIGHT_WIN_END_PRIMARY="${NIGHT_WIN_END_PRIMARY:-0230}"
 
-# Godzina, o której kończą pracę pozostałe konta (HHMM, bez dwukropka).
+# Time at which other accounts stop starting new work (HHMM, no colon).
 NIGHT_WIN_END_OTHER="${NIGHT_WIN_END_OTHER:-0630}"
 
-# --- Gdzie ląduje wynik ------------------------------------------------------
-# Trzy różne miejsca, bo trzy różne rzeczy. Ścieżki względne wobec katalogu projektu.
-NIGHT_KNOWLEDGE_DIR="${NIGHT_KNOWLEDGE_DIR:-knowledge}"   # wiedza trwała, realny produkt nocy
-NIGHT_OUTPUT_DIR="${NIGHT_OUTPUT_DIR:-output}"            # deliverable do wyjęcia raz
-# ślad przebiegu zostaje w NIGHT_HOME/reports, nie zaśmieca powyższych
+# --- Result locations ---------------------------------------------------------
+# Three distinct locations for three distinct things. Paths are relative to the project directory.
+NIGHT_KNOWLEDGE_DIR="${NIGHT_KNOWLEDGE_DIR:-knowledge}"  # durable knowledge: the real output of the night
+NIGHT_OUTPUT_DIR="${NIGHT_OUTPUT_DIR:-output}"            # a one-off deliverable to use
+# execution traces stay in NIGHT_HOME/reports, outside those directories
 
-# --- Limity ------------------------------------------------------------------
-NIGHT_LEASE_MIN="${NIGHT_LEASE_MIN:-90}"      # dzierżawa zadania w minutach
-NIGHT_MAX_RUNS="${NIGHT_MAX_RUNS:-24}"        # sufit zajęć na noc dla wszystkich kont razem
-NIGHT_MAX_ATTEMPTS="${NIGHT_MAX_ATTEMPTS:-3}" # po tylu porażkach zadanie wypada z kolejki
-NIGHT_TX_WAIT="${NIGHT_TX_WAIT:-10}"          # sekundy czekania na transakcję wyboru zadania
+# --- Limits -------------------------------------------------------------------
+NIGHT_LEASE_MIN="${NIGHT_LEASE_MIN:-90}"      # task lease in minutes
+NIGHT_MAX_RUNS="${NIGHT_MAX_RUNS:-24}"        # total run ceiling for all accounts per night
+NIGHT_MAX_ATTEMPTS="${NIGHT_MAX_ATTEMPTS:-3}" # a task leaves the queue after this many failed attempts
+NIGHT_TX_WAIT="${NIGHT_TX_WAIT:-10}"          # seconds to wait for the task-selection transaction

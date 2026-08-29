@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# install.sh — wkłada zestaw night-run do wskazanego repozytorium i sprawdza warunki pracy.
+# install.sh — installs night-run-kit into a target repository and checks prerequisites.
 #
-#   bash install.sh                  # instaluje do bieżącego katalogu
-#   bash install.sh /sciezka/do/repo # instaluje do wskazanego
-#   bash install.sh --user           # skill globalnie w ~/.codex/skills, stan w bieżącym repo
+#   bash install.sh                  # install into the current directory
+#   bash install.sh /path/to/repo    # install into a specified directory
+#   bash install.sh --user           # install the skill globally; keep state in the current repository
 #
-# Idempotentny: istniejące config.sh, constraints.md i kolejka NIE są nadpisywane.
+# Idempotent: existing config.sh, constraints.md, and queue state are NOT overwritten.
 
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,21 +24,21 @@ TARGET="${TARGET:-$PWD}"
 mkdir -p "$TARGET"
 TARGET="$(cd "$TARGET" && pwd)"
 
-echo "== night-run: instalacja do $TARGET"
+echo "== night-run: installing into $TARGET"
 
-# ── 1. warunki ────────────────────────────────────────────────────────────────
+# ── 1. prerequisites ─────────────────────────────────────────────────────────
 miss=0
-need() { command -v "$1" >/dev/null 2>&1 || { echo "  BRAK: $1 — $2"; miss=1; }; }
-need bash    "powłoka silnika"
-need python3 "daty przenośne, okna tokenów, bramki"
-need awk     "operacje na kolejce"
-need paseo  "worker nocny i harmonogram Paseo"
-echo "-- wymagane narzędzia sprawdzone"
-[ "$miss" = "1" ] && echo "   Uzupełnij braki, zanim uzbroisz pierwszą noc."
+need() { command -v "$1" >/dev/null 2>&1 || { echo "  MISSING: $1 — $2"; miss=1; }; }
+need bash    "engine shell"
+need python3 "portable dates, time windows, acceptance gates"
+need awk     "queue operations"
+need paseo  "overnight worker and scheduler"
+echo "-- required tools checked"
+[ "$miss" = "1" ] && echo "   Install missing tools before arming the first night."
 
-echo "-- paseo jest: harmonogramy przez 'paseo schedule create'"
+echo "-- Paseo detected: schedules use 'paseo schedule create'"
 
-# ── 2. silnik i stan ──────────────────────────────────────────────────────────
+# ── 2. engine and state ───────────────────────────────────────────────────────
 NH="$TARGET/.night"
 mkdir -p "$NH/briefs" "$NH/runs" "$NH/reports" "$NH/gates/templates"
 for f in night-run.sh gates.py; do
@@ -47,13 +47,13 @@ done
 cp "$SRC/engine/gates/templates/night-run.md" "$NH/gates/templates/night-run.md"
 cp "$SRC/engine/briefs/_TEMPLATE.md" "$NH/briefs/_TEMPLATE.md"
 
-keep() { [ -f "$2" ] && echo "-- zostawiam istniejący $(basename "$2")" || cp "$1" "$2"; }
+keep() { [ -f "$2" ] && echo "-- keeping existing $(basename "$2")" || cp "$1" "$2"; }
 keep "$SRC/engine/config.sh"      "$NH/config.sh"
 keep "$SRC/engine/constraints.md" "$NH/constraints.md"
 [ -f "$NH/queue.tsv" ] || : > "$NH/queue.tsv"
 
 cat > "$NH/.gitignore" <<'GI'
-# stan przebiegów: lokalny, nie do repozytorium
+# run state: local, do not commit
 runs/
 reports/
 brief-*.md
@@ -78,36 +78,35 @@ cp "$SRC/skill/worker-prompt.md" "$SK/worker-prompt.md"
 mkdir -p "$TARGET/.night/examples"
 cp "$SRC/examples/"*.md "$TARGET/.night/examples/" 2>/dev/null || true
 
-# ── 4. test dymny ─────────────────────────────────────────────────────────────
-echo "-- test dymny silnika"
+# ── 4. smoke test ─────────────────────────────────────────────────────────────
+echo "-- engine smoke test"
 ( cd "$TARGET" && bash .night/night-run.sh status >/dev/null ) \
-  && echo "   status: OK" || { echo "   status: BŁĄD, silnik nie wystartował"; exit 1; }
+  && echo "   status: OK" || { echo "   status: ERROR, engine did not start"; exit 1; }
 
 KD=$(sed -n 's/^NIGHT_KNOWLEDGE_DIR=.*:-\([^}]*\)}.*/\1/p' "$NH/config.sh" | head -1)
 OD=$(sed -n 's/^NIGHT_OUTPUT_DIR=.*:-\([^}]*\)}.*/\1/p' "$NH/config.sh" | head -1)
 
 cat <<EOF
 
-== gotowe. Zainstalowane:
-   silnik i stan   $NH
-   skill           $SK
+== installed:
+   engine and state  $NH
+   skill             $SK
 
-== zanim uzbroisz pierwszą noc, zrób trzy rzeczy:
-   1. Otwórz $NH/config.sh i ustaw nazwy kont oraz katalogi wyniku.
-      Teraz: wiedza -> ${KD:-knowledge}/, deliverable -> ${OD:-output}/. Te katalogi muszą istnieć.
-   2. Przeczytaj $NH/constraints.md i dopisz do Z4 własne zakazy.
-      Domyślna lista jest ostrożna, ale nie zna Twojego repo.
-   3. Sprawdź dostępność providera Codex w Paseo. Jedno konto wystarcza; kolejne workery
-      uruchamiaj tylko dla zadań z rozłącznymi zasobami.
+== before you arm the first night:
+   1. Open $NH/config.sh and set account names and result directories.
+      Current values: knowledge -> ${KD:-knowledge}/, deliverables -> ${OD:-output}/. Both directories must exist.
+   2. Read $NH/constraints.md and add your own restrictions to Z4.
+      The default is conservative, but does not know your repository.
+   3. Confirm that Paseo has access to a Codex provider. One account is enough; add workers only for tasks with disjoint resources.
 
-== pierwsza noc:
-   cp $NH/briefs/_TEMPLATE.md $NH/briefs/moje-zadanie.md   # i wypełnij
-   bash .night/night-run.sh add moje-zadanie "Tytuł zadania"
+== first night:
+   cp $NH/briefs/_TEMPLATE.md $NH/briefs/my-task.md        # then fill it in
+   bash .night/night-run.sh add my-task "Task title"
    bash .night/night-run.sh status
    python3 .night/gates.py new night-run && python3 .night/gates.py check night-run
-   # harmonogramy: SKILL.md sekcja A4
+   # schedules: SKILL.md section A4
    bash .night/night-run.sh armed 2
 
-== rano:
+== morning:
    bash .night/night-run.sh morning
 EOF

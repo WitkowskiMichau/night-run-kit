@@ -1,117 +1,100 @@
-# night-run-kit — nocna zmiana AI, która zostawia pliki zamiast obietnic
+# night-run-kit — an AI night shift that leaves files, not promises
 
-Lokalny silnik kolejki dla autonomicznych zadań wykonywanych przez świeże workery Paseo.
-Zamiast ufać statusowi agenta, wymaga niepustego artefaktu na dysku zanim dopuści `done`.
-Test referencyjny: `codex-main/gpt-5.6-terra`, `medium`, `auto-review`.
+A local, file-backed queue engine for autonomous tasks run by fresh Paseo workers. It will not allow `done` until a non-empty artifact exists on disk. Reference test: `codex-main/gpt-5.6-terra`, `medium`, `auto-review`.
 
-Instalacja jedną komendą:
+Install with one command:
 
 ```bash
-bash install.sh /sciezka/do/repo
+bash install.sh /path/to/repository
 ```
 
-## Problem, który to rozwiązuje
+## The problem it solves
 
-Agent zostawiony na noc z listą zadań w prompcie robi trzy rzeczy źle, wszystkie przewidywalne:
+An agent left with a list of overnight tasks tends to fail in three predictable ways:
 
-1. **Deleguje.** Odpala własne subagenty, kończy turę przed ich wynikiem i raportuje sukces. Efekt: sto kilkadziesiąt tysięcy tokenów, zero plików.
-2. **Zapomina reguły.** Kompaktowanie kontekstu kasuje reguły miękkie znacznie mocniej niż twarde, więc po trzech godzinach agent pamięta zadanie, ale nie pamięta zakazów.
-3. **Uznaje się za skończonego.** Status „done" jest deklaracją modelu, nie faktem z dysku.
+1. **It delegates.** It starts subagents, finishes its own turn before they return, and reports success: a large token bill and no files.
+2. **It forgets the rules.** Context compaction weakens soft instructions much more than hard constraints; after a few hours, the agent remembers the task but not the boundaries.
+3. **It declares itself done.** A `done` status is a model claim, not evidence.
 
-Zestaw przenosi te trzy rzeczy z promptu na dysk. Wyłączność to atomowa blokada katalogiem.
-Ograniczenia to plik pinowany, doklejany do każdego zadania i wczytywany ponownie przed każdym zapisem.
-Domknięcie to `done`, które sprawdza, czy zadeklarowane pliki istnieją i nie są puste, i odmawia, gdy ich nie ma.
+This kit moves all three controls from the prompt to disk. Exclusivity is an atomic directory lock. Constraints are a pinned file appended to every task and re-read before every write. Completion is a `done` command that refuses to close a task unless its declared files exist and are non-empty.
 
-## Co dostajesz
+## What you get
 
 ```
-.night/                    <- jeden katalog ze wszystkim: silnik, konfiguracja, stan
-  night-run.sh             silnik kolejki: claim / renew / done / fail / status / morning / brief
-  gates.py                 bramki akceptacyjne z dowodem z komendy zamiast ptaszka
-  config.sh                jedyne miejsce do dopasowania: konta, katalogi wyniku, limity
-  constraints.md           plik pinowany z zakazami, doklejany do każdego zadania
-  queue.tsv                kolejka zadań (to jest cała „baza", nic więcej nie trzeba stawiać)
-  briefs/                  kontekst per zadanie, z szablonem _TEMPLATE.md
-  runs/, reports/          ślad przebiegów, brief poranny
-  gates/templates/         szablon bramek uzbrojenia
-.codex/skills/night-run/   skill: SKILL.md + worker-prompt.md
+.night/                    # engine, configuration, and state in one directory
+  night-run.sh             # queue engine: claim / renew / done / fail / status / morning / brief
+  gates.py                 # evidence-based acceptance gates
+  config.sh                # accounts, result directories, and limits
+  constraints.md           # pinned worker constraints appended to every task
+  queue.tsv                # the task store; no database server required
+  briefs/                  # one task brief per item, plus _TEMPLATE.md
+  runs/, reports/          # execution trail and morning brief
+  gates/templates/         # arming gate template
+.codex/skills/night-run/   # skill: SKILL.md + worker-prompt.md
 ```
 
-Kolejka to plik TSV pod krótką blokadą katalogiem, nie serwer bazy. Nie ma czego stawiać ani utrzymywać,
-a stan przeżywa restart maszyny, pad sesji i zamknięcie terminala.
+The queue is a TSV file protected by a short-lived directory lock, not a database service. Its state survives restarts, session crashes, and terminal closure.
 
-## Warunki, żeby to działało
+## Requirements
 
-| Warunek | Po co | Bez tego |
+| Requirement | Why | Without it |
 |---|---|---|
-| `bash`, `python3`, `awk` | silnik, daty przenośne, bramki | nie wystartuje |
-| Paseo z dostępem do Codex | worker nocny i harmonogram | nie ma czym uruchomić świeżych workerów |
-| Harmonogram Paseo | podnoszenie workera co 40 minut | jeden bieg i cisza po pierwszym padzie |
-| `auto-review` | kwalifikujące się zgody nie blokują workera | zawiesza się na pierwszym pytaniu i noc przepada |
-| Blokada usypiania maszyny | harmonogram musi mieć na czym odpalić | zero biegów, najczęstsza przyczyna martwej nocy |
-| Zasilanie, klapa otwarta | jak wyżej | zamknięta klapa usypia mimo blokady |
-| Jeden lub więcej workerów | równoległość tylko dla rozłącznych zasobów | jeden worker działa szeregowo |
-| Katalog wiedzy i katalog output | wynik nocy ma gdzie wylądować | agent zapisze wszystko w śladzie przebiegu i rano nie ma produktu |
+| `bash`, `python3`, `awk` | engine, portable dates, gates | it will not start |
+| Paseo with Codex access | overnight worker and scheduler | no fresh worker |
+| Paseo scheduler | restarts a worker every 40 minutes | one run, then silence after a crash |
+| `auto-review` | eligible approvals do not block workers | the night stops at the first approval |
+| Sleep prevention | a scheduler needs a live machine | no runs |
+| Power and an open lid | required by the above on laptops | the machine still sleeps |
+| One or more workers | parallelism for disjoint resources | one worker runs serially |
+| Knowledge and output directories | a place for useful work to land | artifacts end up only in execution traces |
 
-Blokada snu: macOS `caffeinate -dimsu -t 36000 &` albo aplikacja Caffeine.
-Linux: `systemd-inhibit --what=idle:sleep --why="night-run" sleep 10h &`.
+Prevent sleep with macOS `caffeinate -dimsu -t 36000 &` or Caffeine. On Linux use `systemd-inhibit --what=idle:sleep --why="night-run" sleep 10h &`.
 
-## Trzy rzeczy do ustawienia przed pierwszą nocą
+## Configure three things before the first night
 
-1. **`.night/config.sh`** — nazwy workerów (`NIGHT_ACCOUNTS`), konto główne i konserwatywny
-   cutoff dla nowych zadań (`NIGHT_WIN_END_PRIMARY`), katalog wiedzy i katalog output.
-2. **`.night/constraints.md`, sekcja Z4** — czego agentowi nie wolno w Twoim repo. Domyślna lista
-   jest ostrożna (zero wysyłki do ludzi, zero publikacji, zero `git push`, zero sekretów), ale nie zna
-   Twoich narzędzi. To jedyny plik, którego agent nie może zignorować, więc opłaca się go rozbudować.
-3. **Briefy.** Zadanie bez briefu nie wejdzie do kolejki, i to jest celowe. Brief to lista komend
-   w kolejności plus sekcja „Definicja skończenia" wypisująca pliki, które muszą powstać.
-   Przykład kompletnego briefu: `.night/examples/`.
+1. **`.night/config.sh`**: worker names (`NIGHT_ACCOUNTS`), the primary account and its conservative cutoff (`NIGHT_WIN_END_PRIMARY`), plus knowledge and output directories.
+2. **Section Z4 of `.night/constraints.md`**: actions agents must never take in your repository. The default is conservative—no messages, publishing, `git push`, or secret access—but it does not know your tools.
+3. **Briefs**: a task without a brief cannot enter the queue. A brief contains ordered commands and a `Definition of done` listing the files that must exist. See `.night/examples/`.
 
-## Test kwalifikacji: co wolno zostawić na noc
+## Overnight eligibility test
 
-Wszystkie cztery muszą być spełnione:
+All four conditions must be true:
 
-1. Nie ma rozstrzygnięcia, które agent musiałby zgadnąć.
-2. Nie wymaga kliknięcia człowieka (logowanie, panel, sekret, zgoda).
-3. Klasa dozwolona: research, recon, synteza, drafty bez wysyłki, narzędzia z testami,
-   uzupełnianie trackerów z danych, które już są, higiena baz.
-4. Wynik da się zweryfikować plikiem na dysku.
+1. There is no decision the agent would have to guess.
+2. The work needs no human click: login, dashboard, secret, or approval.
+3. It is an allowed class: research, reconnaissance, synthesis, drafts that will not be sent, tested tooling, tracker updates from existing data, or database hygiene.
+4. Its result can be verified as a file on disk.
 
-Zadanie, które nie przechodzi tego testu, zrobione nocą kosztuje więcej niż zrobione rano.
+If a task fails this test, doing it overnight costs more than doing it in the morning.
 
-## Cykl w praktyce
+## Typical cycle
 
 ```bash
-# wieczorem
+# evening
 cp .night/briefs/_TEMPLATE.md .night/briefs/recon.md && $EDITOR .night/briefs/recon.md
-bash .night/night-run.sh add recon "Recon trzech konkurentów"
+bash .night/night-run.sh add recon "Recon three competitors"
 bash .night/night-run.sh status
 python3 .night/gates.py new night-run && python3 .night/gates.py check night-run
-# harmonogramy: SKILL.md sekcja A4 (Paseo)
+# schedules: see SKILL.md section A4 (Paseo)
 bash .night/night-run.sh armed 2
 
-# rano
+# morning
 bash .night/night-run.sh morning
 ```
 
-Zero biegów przy zapisanym uzbrojeniu = `morning` mówi „MARTWY CZŁOWIEK" i wychodzi z kodem 1.
-To defekt harmonogramu, nie spokojna noc, i zestaw celowo nie pozwala tego przemilczeć.
+If arming was recorded but no run occurred, `morning` prints `DEAD NIGHT` and exits with code 1. That is a scheduling defect, not a quiet night, and the kit deliberately does not hide it.
 
-## Jak to czytać po kolei
+## Read in this order
 
-1. `README.md` (ten plik) — warunki i cykl.
-2. `.codex/skills/night-run/SKILL.md` — pełna procedura: kwalifikacja, briefy, harmonogramy, poranek, awarie.
-3. `.night/constraints.md` — to, co realnie ogranicza agenta w nocy.
-4. `.night/night-run.sh`, nagłówek — mechanika trzech zamków i kolumny kolejki.
+1. `README.md`—requirements and daily cycle.
+2. `.codex/skills/night-run/SKILL.md`—the complete operating procedure: qualification, briefs, schedules, morning, and failures.
+3. `.night/constraints.md`—the rules that actually constrain a worker overnight.
+4. The header of `.night/night-run.sh`—the three locks and queue columns.
 
-## Wynik smoke testu
+## Smoke-test result
 
-29 sierpnia 2026 Paseo uruchomiło świeżego workera `gpt-5.6-terra` z `medium` i `auto-review`.
-Przebieg trwał 2 min 13 s, wykonał `claim -> renew -> done`, zwolnił zasób i zapisał dwa niepuste
-artefakty: notatkę trwałą (6758 B) oraz raport biegu (1047 B, z `## Decyzja`). Nie było oczekujących
-zgód ani płatnych wywołań zewnętrznych.
+On 29 August 2026, Paseo launched a fresh `gpt-5.6-terra` worker using `medium` and `auto-review`. The run took 2 minutes 13 seconds, completed `claim -> renew -> done`, released its resource, and saved two non-empty artifacts: a durable note (6,758 B) and a run report (1,047 B, including `## Decision`). No approvals were pending and no paid external calls were made.
 
-## Licencja i pochodzenie
+## License and origin
 
-Zestaw wyjęty z prywatnej konfiguracji i oczyszczony z jej treści: nazwy kont, katalogi, zakazy
-i briefy są tu placeholderami. Licencja: Apache-2.0.
+The kit was extracted from a private configuration and scrubbed of its content: account names, directories, constraints, and briefs are placeholders. Licensed under Apache-2.0.

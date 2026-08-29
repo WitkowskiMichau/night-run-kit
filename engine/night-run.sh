@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# night-run.sh — silnik kolejki nocnej dla N kont modelu pracujących RÓWNOLEGLE.
+# night-run.sh — overnight queue engine for N model accounts running in parallel.
 #
 # Po co: agent zostawiony na noc z listą zadań w prompcie kończy z „completed" i zerem
 # plików na dysku. Ten skrypt przenosi trzy rzeczy z modelu na dysk:
@@ -22,12 +22,12 @@
 #                    6 night:<slug>, 7 claimed_by, 8 lease_until, 9 attempts,
 #                    10 artifacts, 11 resources
 #
-# Użycie:
-#   night-run.sh add <slug> <tytuł>          # dopisz zadanie (brief musi istnieć)
-#   night-run.sh claim <konto> [--force]     # zajmij następne zadanie dla tego konta
-#   night-run.sh renew <slug>                # przedłuż dzierżawę (checkpoint)
-#   night-run.sh done <slug> <plik> [plik…]  # zamknij, weryfikując pliki na dysku
-#   night-run.sh fail <slug> "<powód>"       # oddaj zadanie do kolejki
+# Usage:
+#   night-run.sh add <slug> <title>          # add a task (a brief must exist)
+#   night-run.sh claim <account> [--force]   # claim the next task for this account
+#   night-run.sh renew <slug>                # renew the lease (checkpoint)
+#   night-run.sh done <slug> <file> [file…]  # close after checking artifacts on disk
+#   night-run.sh fail <slug> "<reason>"      # return a task to the queue
 #   night-run.sh status | sweep | release | armed [n] | stop | resume
 #   night-run.sh morning                     # PORANEK: zbiórka nocy
 #   night-run.sh brief [noc]                 # scal ślady biegów w jeden brief
@@ -123,45 +123,45 @@ window_ok() {
 case "${1:-help}" in
 
 add)
-  slug="${2:?slug}"; title="${3:?tytuł}"
+  slug="${2:?slug}"; title="${3:?title}"
   b="$BRIEFS/$slug.md"
-  [ -f "$b" ] || { echo "BŁĄD: brak briefu $b. Zadanie bez pełnego kontekstu nie wchodzi do kolejki."; exit 2; }
-  if awk -F'\t' -v s="night:$slug" '$6==s{f=1}END{exit !f}' "$Q"; then echo "istnieje już: $slug"; exit 0; fi
-  grep -q '^## Definicja skończenia' "$b" || { echo "BŁĄD: brief $b nie ma sekcji '## Definicja skończenia'. Bez niej nie da się zweryfikować dysku."; exit 2; }
+  [ -f "$b" ] || { echo "ERROR: brief $b does not exist. A task without complete context cannot enter the queue."; exit 2; }
+  if awk -F'\t' -v s="night:$slug" '$6==s{f=1}END{exit !f}' "$Q"; then echo "already exists: $slug"; exit 0; fi
+  grep -q '^## Definition of done' "$b" || { echo "ERROR: brief $b has no '## Definition of done' section. Disk state cannot be verified without it."; exit 2; }
   res=$(grep -m1 '^RESOURCES:' "$b" | sed 's/^RESOURCES:[[:space:]]*//' | tr -s ' ')
-  [ -z "$res" ] && { echo "BŁĄD: brief $b nie ma linii 'RESOURCES:'. Bez deklaracji zasobów dwa równoległe workery wejdą sobie w ten sam plik albo tę samą bazę."; exit 2; }
+  [ -z "$res" ] && { echo "ERROR: brief $b has no RESOURCES line. Parallel workers could otherwise write to the same file or database."; exit 2; }
   printf 'open\t%s\t%s\t%s\t%s\t%s\t\t\t0\t\t%s\n' \
     "$NID" "$title" "$REL_HOME/briefs/$slug.md" "$(date +%Y-%m-%d)" "night:$slug" "$res" >> "$Q"
-  echo "dodane do kolejki nocnej: $slug (zasoby: $res)"
+  echo "added to overnight queue: $slug (resources: $res)"
   ;;
 
 armed)
   echo "night=$NID armed_at=$(date +%Y-%m-%dT%H:%M:%S) workers=${2:-2}" > "$NIGHT_HOME/.armed"
   runlog armed "-" "workers=${2:-2}"
-  echo "noc $NID uzbrojona o $(date +%H:%M), workerów: ${2:-2}"
+  echo "night $NID armed at $(date +%H:%M), workers: ${2:-2}"
   ;;
 
-stop)   touch "$STOPF"; echo "STOP nocny włączony, kolejne biegi kończą się bez pracy";;
-resume) rm -f "$STOPF"; echo "STOP nocny zdjęty";;
+stop)   touch "$STOPF"; echo "overnight STOP enabled; subsequent runs will exit without working";;
+resume) rm -f "$STOPF"; echo "overnight STOP removed";;
 
 claim)
   acct="$PRIMARY"; force=""
   for a in "${@:2}"; do case "$a" in --force) force="--force";; --*) ;; *) acct="$a";; esac; done
 
-  [ -f "$STOPF" ] && { runlog stop "-" "$acct"; echo "STOP. Zakończ turę, nic nie rób."; exit 5; }
+  [ -f "$STOPF" ] && { runlog stop "-" "$acct"; echo "STOP. End this turn; do no work."; exit 5; }
 
   if [ "$force" != "--force" ] && ! window_ok "$acct"; then
     if [ "$acct" = "$PRIMARY" ]; then
-      echo "POZA OKNEM (konto $acct): cutoff nowych zadań to $WIN_END_PRIMARY, żeby chronić poranną sesję."
+      echo "OUTSIDE WINDOW (account $acct): the new-task cutoff is $WIN_END_PRIMARY to protect the morning session."
     else
-      echo "POZA OKNEM (konto $acct): praca kończy się o $WIN_END_OTHER, żeby nie wejść w poranną sesję."
+      echo "OUTSIDE WINDOW (account $acct): work ends at $WIN_END_OTHER to avoid the morning session."
     fi
     runlog window "-" "$acct"; exit 6
   fi
 
   runs=$(awk -F'\t' '$3=="claim"' "$RUNS/$NID.tsv" 2>/dev/null | wc -l | tr -d ' ')
   if [ "${runs:-0}" -ge "$MAX_RUNS" ]; then
-    runlog budget "-" "$acct runs=$runs"; echo "BUDŻET: $runs zajęć tej nocy, sufit $MAX_RUNS. Zakończ turę."; exit 4
+    runlog budget "-" "$acct runs=$runs"; echo "BUDGET: $runs claims tonight, ceiling $MAX_RUNS. End this turn."; exit 4
   fi
 
   tx_lock || { echo "ZAJĘTE: nie udało się wejść w transakcję wyboru zadania. Zakończ turę, następny bieg spróbuje."; exit 3; }
